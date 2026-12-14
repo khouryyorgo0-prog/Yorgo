@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recoverly</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#172033;--mute:#667085;--line:#e3e6ec;--side:#111a2e;--acc:#1f6f5c;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1422;--card:#171e30;--ink:#e8ebf2;--mute:#98a2b8;--line:#2a3248;--side:#0a0e19;--acc:#2f8f77;--bad:#f97066}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Manrope,system-ui,sans-serif}
+.shell{display:flex;min-height:100vh}nav{background:var(--side);width:200px;padding:16px;display:flex;flex-direction:column;gap:4px}
+nav b{color:#fff;font-size:20px;margin-bottom:16px}nav button{background:none;color:#c3cadb;text-align:left}nav button.on{background:#ffffff18;color:#fff}
+main{flex:1;padding:24px;min-width:0}button,.btn{font:inherit;font-weight:600;border:0;border-radius:7px;padding:8px 12px;background:var(--acc);color:#fff;cursor:pointer;text-decoration:none}
+button.q{background:transparent;color:var(--ink);border:1px solid var(--line)}
+input,select,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:12px}.grid .box{margin:0}.n{font-size:28px;font-weight:800}.m{color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input,.row>select{width:auto;flex:1;min-width:130px}
+.item{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.tag{border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-size:12px}.bar{height:8px;background:var(--acc);border-radius:4px}
+form{display:grid;gap:10px}.auth{max-width:380px;margin:8vh auto;padding:16px}dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(440px,94vw)}
+#toast{position:fixed;bottom:16px;right:16px;background:var(--side);color:#fff;padding:10px 14px;border-radius:8px}#toast:empty{display:none}
+@media(max-width:700px){.shell{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:8px}nav b{display:none}main{padding:14px}}
+</style></head><body><div id="app" class="auth">Loading…</div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your Supabase Project URL and anon (public) key. Never the service_role key.
+const URL_='https://zdvgsumvdzuiofprfevc.supabase.co', KEY='sb_publishable_PrfD2aLD-Q37mdctdVZHng_vX7Szhy-';
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const STAT=['New','Contacted','Interested','Booked','Lost','Recovered'], SRC=['Instagram','WhatsApp','Website','Phone','Other'];
+let db,biz,leads=[],fus=[],page='Dashboard',range=30,user;
+const toast=t=>{$('#toast').textContent=t;setTimeout(()=>$('#toast').textContent='',3500)};
+const run=async q=>{const r=await q;if(r.error){toast(r.error.message);throw r.error}return r.data};
+const field=(n,l,v='',t='text',req=true)=>`<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${req?'required':''}></label>`;
+const sel=(n,opts,v,l='')=>`<label>${l}<select name="${n}">${opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></label>`;
+const data=f=>Object.fromEntries(new FormData(f));
+
+function authView(mode='in'){
+ app.className='auth';
+ app.innerHTML=`<h1>Recoverly</h1><p>Stop losing customers because you forgot to follow up.</p><form class="box" id="f">
+ ${mode!=='new'?field('email','Email','','email'):''}${mode!=='reset'?field('password',mode==='new'?'New password':'Password','','password'):''}
+ <button>${{in:'Log in',up:'Create account',reset:'Send reset link',new:'Save password'}[mode]}</button></form>
+ <div class="row">${[['in','Log in'],['up','Sign up'],['reset','Forgot password?']].map(([m,l])=>`<button class="q" data-m="${m}">${l}</button>`).join('')}</div>`;
+ app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>authView(b.dataset.m));
+ $('#f').onsubmit=async e=>{e.preventDefault();const d=data(e.target);
+  if(mode==='in')await run(db.auth.signInWithPassword(d));
+  if(mode==='up'){const r=await run(db.auth.signUp(d));if(!r.session)toast('Check your email to confirm your account')}
+  if(mode==='reset'){await run(db.auth.resetPasswordForEmail(d.email,{redirectTo:location.origin+location.pathname}));toast('Reset link sent')}
+  if(mode==='new'){await run(db.auth.updateUser(d));toast('Password saved');load()}};
+}
+function bizForm(b={}){return field('name','Business name',b.name)+sel('type',['Barbershop','Hair salon','Beauty salon','Gym or studio','Clinic
