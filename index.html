@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recoverly</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#172033;--mute:#667085;--line:#e3e6ec;--side:#111a2e;--acc:#1f6f5c;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1422;--card:#171e30;--ink:#e8ebf2;--mute:#98a2b8;--line:#2a3248;--side:#0a0e19;--acc:#2f8f77;--bad:#f97066}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Manrope,system-ui,sans-serif}
+.shell{display:flex;min-height:100vh}nav{background:var(--side);width:200px;padding:16px;display:flex;flex-direction:column;gap:4px}
+nav b{color:#fff;font-size:20px;margin-bottom:16px}nav button{background:none;color:#c3cadb;text-align:left}nav button.on{background:#ffffff18;color:#fff}
+main{flex:1;padding:24px;min-width:0}button,.btn{font:inherit;font-weight:600;border:0;border-radius:7px;padding:8px 12px;background:var(--acc);color:#fff;cursor:pointer;text-decoration:none}
+button.q{background:transparent;color:var(--ink);border:1px solid var(--line)}
+input,select,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:12px}.grid .box{margin:0}.n{font-size:28px;font-weight:800}.m{color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input,.row>select{width:auto;flex:1;min-width:130px}
+.item{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.tag{border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-size:12px}.bar{height:8px;background:var(--acc);border-radius:4px}
+form{display:grid;gap:10px}.auth{max-width:380px;margin:8vh auto;padding:16px}dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(440px,94vw)}
+#toast{position:fixed;bottom:16px;right:16px;background:var(--side);color:#fff;padding:10px 14px;border-radius:8px}#toast:empty{display:none}
+@media(max-width:700px){.shell{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:8px}nav b{display:none}main{padding:14px}}
+</style></head><body><div id="app" class="auth">Loading…</div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your Supabase Project URL and anon (public) key. Never the service_role key.
+const URL_='https://zdvgsumvdzuiofprfevc.supabase.co', KEY='sb_publishable_PrfD2aLD-Q37mdctdVZHng_vX7Szhy-';
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const STAT=['New','Contacted','Interested','Booked','Lost','Recovered'], SRC=['Instagram','WhatsApp','Website','Phone','Other'];
+let db,biz,leads=[],fus=[],page='Dashboard',range=30,user;
+const toast=t=>{$('#toast').textContent=t;setTimeout(()=>$('#toast').textContent='',3500)};
+const run=async q=>{const r=await q;if(r.error){toast(r.error.message);throw r.error}return r.data};
+const field=(n,l,v='',t='text',req=true)=>`<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${req?'required':''}></label>`;
+const sel=(n,opts,v,l='')=>`<label>${l}<select name="${n}">${opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></label>`;
+const data=f=>Object.fromEntries(new FormData(f));
+
+function authView(mode='in'){
+ app.className='auth';
+ app.innerHTML=`<h1>Recoverly</h1><p>Stop losing customers because you forgot to follow up.</p><form class="box" id="f">
+ ${mode!=='new'?field('email','Email','','email'):''}${mode!=='reset'?field('password',mode==='new'?'New password':'Password','','password'):''}
+ <button>${{in:'Log in',up:'Create account',reset:'Send reset link',new:'Save password'}[mode]}</button></form>
+ <div class="row">${[['in','Log in'],['up','Sign up'],['reset','Forgot password?']].map(([m,l])=>`<button class="q" data-m="${m}">${l}</button>`).join('')}</div>`;
+ app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>authView(b.dataset.m));
+ $('#f').onsubmit=async e=>{e.preventDefault();const d=data(e.target);
+  if(mode==='in')await run(db.auth.signInWithPassword(d));
+  if(mode==='up'){const r=await run(db.auth.signUp(d));if(!r.session)toast('Check your email to confirm your account')}
+  if(mode==='reset'){await run(db.auth.resetPasswordForEmail(d.email,{redirectTo:location.origin+location.pathname}));toast('Reset link sent')}
+  if(mode==='new'){await run(db.auth.updateUser(d));toast('Password saved');load()}};
+}
+function bizForm(b={}){return field('name','Business name',b.name)+sel('type',['Barbershop','Hair salon','Beauty salon','Gym or studio','Clinic','Restaurant','Other'],b.type,'Business type')+field('owner_name','Owner name',b.owner_name)+field('email','Email',b.email||user.email,'email')+field('phone','Phone',b.phone,'tel')+sel('channel',['WhatsApp','Instagram','Email','Phone'],b.channel,'Preferred channel')+field('timezone','Timezone',b.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone)}
+async function load(){
+ const {data:{session}}=await db.auth.getSession();if(!session)return authView();user=session.user;
+ biz=await run(db.from('businesses').select().maybeSingle());
+ if(!biz){app.className='auth';app.innerHTML=`<h1>Set up your business</h1><form class="box" id="f">${bizForm()}<button>Create workspace</button></form>`;
+  $('#f').onsubmit=async e=>{e.preventDefault();await run(db.from('businesses').insert(data(e.target)));load()};return}
+ [leads,fus]=await Promise.all([run(db.from('leads').select().order('created_at',{ascending:false})),run(db.from('followups').select().order('due_at'))]);
+ render();
+}
+const pending=()=>fus.filter(f=>f.status==='pending');
+const overdue=()=>pending().filter(f=>new Date(f.due_at)<new Date());
+function render(){
+ app.className='shell';const od=overdue().length;
+ app.innerHTML=`<nav><b>Recoverly</b>${['Dashboard','Leads','Follow-ups','Settings'].map(p=>`<button data-p="${p}" class="${p===page?'on':''}">${p}${p==='Follow-ups'&&od?` (${od})`:''}</button>`).join('')}<button id="out">Log out</button></nav><main><h1>${page}</h1><div id="v"></div></main>`;
+ app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{page=b.dataset.p;render()});
+ $('#out').onclick=()=>db.auth.signOut();
+ ({Dashboard:dash,Leads:leadsView,'Follow-ups':fuView,Settings:settings})[page]();
+}
+function dash(){
+ const from=range?new Date(new Date().setHours(0,0,0,0)-(range-1)*864e5):0;
+ const L=leads.filter(l=>new Date(l.created_at)>=from),c=s=>L.filter(l=>l.status===s).length;
+ const booked=c('Booked')+c('Recovered');
+ const M=[['Total leads',L.length],['New',c('New')],['Unanswered',L.filter(l=>l.status==='New'&&!l.last_contact).length],['Follow-ups due now',overdue().length],['Bookings',booked],['Lost',c('Lost')],['Recovered',c('Recovered')],['Conversion',(L.length?Math.round(booked/L.length*100):0)+'%'],['Estimated recovered revenue',(c('Recovered')*biz.customer_value).toLocaleString('en-US',{style:'currency',currency:'USD'})]];
+ $('#v').innerHTML=`<div class="row">${[[1,'Today'],[7,'7 days'],[30,'30 days'],[0,'All time']].map(([d,l])=>`<button class="${d===range?'':'q'}" data-r="${d}">${l}</button>`).join('')}</div><p></p><div class="grid">${M.map(([l,n])=>`<div class="box"><div class="m">${l}</div><div class="n">${n}</div></div>`).join('')}</div><div class="box"><h3>Lead status</h3>${STAT.map(s=>`<div>${s}: ${c(s)}<div class="bar" style="width:${L.length?c(s)/L.length*100:0}%"></div></div>`).join('')}</div>`;
+ document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{range=+b.dataset.r;dash()});
+}
+function leadsView(){
+ $('#v').innerHTML=`<div class="row"><input id="s" placeholder="Search name or phone"><select id="st"><option value="">All statuses</option>${STAT.map(x=>`<option>${x}</option>`)}</select><select id="sr"><option value="">All sources</option>${SRC.map(x=>`<option>${x}</option>`)}</select><select id="o"><option value="n">Newest</option><option value="o">Oldest</option></select><button id="add">Add lead</button></div><div class="box" id="list" style="margin-top:12px"></div>`;
+ const draw=()=>{const q=$('#s').value.toLowerCase();let r=leads.filter(l=>(l.name+l.phone).toLowerCase().includes(q)&&(!$('#st').value||l.status===$('#st').value)&&(!$('#sr').value||l.source===$('#sr').value));if($('#o').value==='o')r.reverse();
+  $('#list').innerHTML=r.map(l=>`<div class="item"><div><b>${esc(l.name)}</b><div class="m">${esc(l.phone)}, ${l.source}, ${new Date(l.created_at).toLocaleDateString()}</div></div><div class="row"><span class="tag">${l.status}</span><button class="q" data-e="${l.id}">Open</button></div></div>`).join('')||'No leads here yet. Add your first inquiry.';
+  $('#list').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>edit(b.dataset.e))};
+ ['s','st','sr','o'].forEach(i=>$('#'+i).oninput=draw);$('#add').onclick=()=>edit();draw();
+}
+function edit(id){
+ const l=leads.find(x=>x.id===id)||{},d=$('#dlg');
+ d.innerHTML=`<form id="lf">${field('name','Customer name',l.name)}${field('phone','Phone with country code',l.phone,'tel')}${field('email','Email (optional)',l.email,'email',false)}${sel('source',SRC,l.source,'Source')}${sel('status',STAT,l.status,'Status')}<label>Notes<textarea name="notes" rows="3">${esc(l.notes)}</textarea></label><label><input type="checkbox" name="consent" style="width:auto" ${l.consent?'checked':''}> Customer agreed to be messaged</label>
+ <div class="m">${fus.filter(f=>f.lead_id===id).map(f=>`Follow-up ${f.status}: ${new Date(f.due_at).toLocaleString()}`).join('<br>')}</div>
+ <div class="row"><button>Save lead</button><button type="button" class="q" id="x">Close</button>${id?'<button type="button" class="q" id="del">Delete</button>':''}</div></form>`;
+ d.showModal();$('#x').onclick=()=>d.close();
+ if(id)$('#del').onclick=async()=>{if(confirm('Delete this lead and its follow-ups?')){await run(db.from('leads').delete().eq('id',id));d.close();load()}};
+ $('#lf').onsubmit=async e=>{e.preventDefault();const v={...data(e.target),consent:e.target.consent.checked};
+  await run(id?db.from('leads').update(v).eq('id',id):db.from('leads').insert({...v,business_id:biz.id}));d.close();toast('Lead saved');load()};
+}
+function fuView(){
+ const now=new Date(),end=new Date().setHours(23,59,59,999),p=pending();
+ const groups={Overdue:p.filter(f=>new Date(f.due_at)<now),'Due later today':p.filter(f=>new Date(f.due_at)>=now&&new Date(f.due_at)<=end),Upcoming:p.filter(f=>new Date(f.due_at)>end),Completed:fus.filter(f=>f.status==='done')};
+ $('#v').innerHTML=Object.entries(groups).map(([g,a])=>`<div class="box"><h3>${g} (${a.length})</h3>${a.map(f=>{const l=leads.find(x=>x.id===f.lead_id);if(!l)return'';
+  const msg=encodeURIComponent(biz.template.replaceAll('{{customer_name}}',l.name));
+  return `<div class="item"><div><b>${esc(l.name)}</b><div class="m">${new Date(f.due_at).toLocaleString()}</div></div><div class="row"><button class="q" data-a="open" data-l="${l.id}">Open</button>${f.status==='pending'?`${l.consent?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${l.phone.replace(/\D/g,'')}?text=${msg}">WhatsApp</a>`:'<span class="m">No consent</span>'}<button data-a="done" data-i="${f.id}">Mark done</button><input type="datetime-local" aria-label="Reschedule" data-i="${f.id}"><button class="q" data-a="cancelled" data-i="${f.id}">Cancel</button>`:''}</div></div>`}).join('')||'<span class="m">Nothing here.</span>'}</div>`).join('');
+ const up=async(i,v)=>{await run(db.from('followups').update(v).eq('id',i));load()};
+ $('#v').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>b.dataset.a==='open'?edit(b.dataset.l):up(b.dataset.i,{status:b.dataset.a}));
+ $('#v').querySelectorAll('input').forEach(n=>n.onchange=()=>n.value&&up(n.dataset.i,{due_at:new Date(n.value).toISOString()}));
+}
+function settings(){
+ $('#v').innerHTML=`<form class="box" id="f">${bizForm(biz)}${field('delay_hours','Follow-up delay (hours)',biz.delay_hours,'number')}${field('max_followups','Maximum follow-ups per lead',biz.max_followups,'number')}${field('customer_value','Average customer value (USD)',biz.customer_value,'number')}<label>Message template<textarea name="template" rows="4" required>${esc(biz.template)}</textarea></label><button>Save settings</button></form>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();await run(db.from('businesses').update(data(e.target)).eq('id',biz.id));toast('Settings saved');load()};
+}
+if(URL_.startsWith('YOUR'))app.textContent='Add your Supabase URL and anon key near the top of the script in index.html.';
+else{db=supabase.createClient(URL_,KEY);
+ db.auth.onAuthStateChange(e=>setTimeout(()=>{if(e==='PASSWORD_RECOVERY')authView('new');else if(e==='SIGNED_OUT'){biz=null;leads=[];fus=[];page='Dashboard';$('#dlg').close();authView()}else if(e==='SIGNED_IN'&&!biz)load()}));
+ load();
+ setInterval(()=>{if(biz&&page!=='Settings'&&!$('#dlg').open&&!document.activeElement.matches('input'))load()},60000)}
+</script></body></html>
