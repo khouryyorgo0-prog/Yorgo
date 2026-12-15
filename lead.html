@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Get in touch</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#172033;--mute:#667085;--line:#e3e6ec;--acc:#1f6f5c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1422;--card:#171e30;--ink:#e8ebf2;--mute:#98a2b8;--line:#2a3248;--acc:#2f8f77}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif}
+main{max-width:420px;margin:6vh auto;padding:16px}form,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px}
+input{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:11px;background:var(--acc);color:#fff;cursor:pointer}
+label.c{display:flex;gap:8px;align-items:flex-start;color:var(--mute);font-size:13px}label.c input{width:auto;margin-top:3px}.m{color:var(--mute)}#hp{display:none}
+</style></head><body><main id="m"><p class="m">Loading…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://zdvgsumvdzuiofprfevc.supabase.co','sb_publishable_PrfD2aLD-Q37mdctdVZHng_vX7Szhy-');
+const q=new URLSearchParams(location.search),B=q.get('b'),S=q.get('s')||'Website',m=document.getElementById('m');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+(async()=>{
+ const {data:name,error}=B?await db.rpc('get_form_business',{b:B}):{};
+ if(error||!name){m.innerHTML='<div class="box">This form link isn’t valid. Please ask the business for a new one.</div>';return}
+ m.innerHTML=`<h1>${esc(name)}</h1><p class="m">Leave your details and we’ll get back to you.</p><form id="f">
+ <input name="n" placeholder="Your name" required maxlength="100"><input name="p" type="tel" placeholder="Phone with country code, e.g. +961…" required maxlength="30">
+ <input name="e" type="email" placeholder="Email (optional)" maxlength="200"><input id="hp" name="hp" tabindex="-1" autocomplete="off">
+ <label class="c"><input type="checkbox" name="a" required> I agree that ${esc(name)} may contact me about my inquiry.</label><button>Send</button><p class="m" id="err"></p></form>`;
+ document.getElementById('f').onsubmit=async e=>{e.preventDefault();const f=e.target;
+  if(f.hp.value)return;f.querySelector('button').disabled=true;
+  const {error}=await db.rpc('submit_lead',{b:B,n:f.n.value,p:f.p.value,e:f.e.value,src:S,agreed:f.a.checked});
+  if(error){document.getElementById('err').textContent=error.message;f.querySelector('button').disabled=false;return}
+  m.innerHTML='<div class="box"><h2>Thank you!</h2><p class="m">We received your details and will be in touch soon.</p></div>'};
+})();
+</script></body></html>

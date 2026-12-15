@@ -99,7 +99,8 @@ function fuView(){
  $('#v').querySelectorAll('input').forEach(n=>n.onchange=()=>n.value&&up(n.dataset.i,{due_at:new Date(n.value).toISOString()}));
 }
 function settings(){
- $('#v').innerHTML=`<form class="box" id="f">${bizForm(biz)}${field('delay_hours','Follow-up delay (hours)',biz.delay_hours,'number')}${field('max_followups','Maximum follow-ups per lead',biz.max_followups,'number')}${field('customer_value','Average customer value (USD)',biz.customer_value,'number')}<label>Message template<textarea name="template" rows="4" required>${esc(biz.template)}</textarea></label><button>Save settings</button></form>`;
+ const link=location.origin+location.pathname.replace(/[^/]*$/,'')+'lead.html?b='+biz.id;
+ $('#v').innerHTML=`<div class="box"><b>Lead form link</b><p class="m">Put this in your Instagram bio or website. Every submission becomes a lead automatically. Add &amp;s=Instagram to the end to track the source.</p><div class="row"><input readonly value="${link}"><button type="button" onclick="navigator.clipboard.writeText('${link}').then(()=>toast('Link copied'))">Copy</button></div></div><form class="box" id="f">${bizForm(biz)}${field('delay_hours','Follow-up delay (hours)',biz.delay_hours,'number')}${field('max_followups','Maximum follow-ups per lead',biz.max_followups,'number')}${field('customer_value','Average customer value (USD)',biz.customer_value,'number')}<label>Message template<textarea name="template" rows="4" required>${esc(biz.template)}</textarea></label><button>Save settings</button></form>`;
  $('#f').onsubmit=async e=>{e.preventDefault();await run(db.from('businesses').update(data(e.target)).eq('id',biz.id));toast('Settings saved');load()};
 }
 if(URL_.startsWith('YOUR'))app.textContent='Add your Supabase URL and anon key near the top of the script in index.html.';
