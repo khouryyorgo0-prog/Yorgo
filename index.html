@@ -58,10 +58,10 @@ const pending=()=>fus.filter(f=>f.status==='pending');
 const overdue=()=>pending().filter(f=>new Date(f.due_at)<new Date());
 function render(){
  app.className='shell';const od=overdue().length;
- app.innerHTML=`<nav><b>Recoverly</b>${['Dashboard','Leads','Follow-ups','Settings'].map(p=>`<button data-p="${p}" class="${p===page?'on':''}">${p}${p==='Follow-ups'&&od?` (${od})`:''}</button>`).join('')}<button id="out">Log out</button></nav><main><h1>${page}</h1><div id="v"></div></main>`;
+ app.innerHTML=`<nav><b>Recoverly</b>${['Dashboard','Leads','Follow-ups','Results','Settings'].map(p=>`<button data-p="${p}" class="${p===page?'on':''}">${p}${p==='Follow-ups'&&od?` (${od})`:''}</button>`).join('')}<button id="out">Log out</button></nav><main><h1>${page}</h1><div id="v"></div></main>`;
  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{page=b.dataset.p;render()});
  $('#out').onclick=()=>db.auth.signOut();
- ({Dashboard:dash,Leads:leadsView,'Follow-ups':fuView,Settings:settings})[page]();
+ ({Dashboard:dash,Leads:leadsView,'Follow-ups':fuView,Results:resultsView,Settings:settings})[page]();
 }
 function dash(){
  const from=range?new Date(new Date().setHours(0,0,0,0)-(range-1)*864e5):0;
@@ -97,6 +97,16 @@ function fuView(){
  const up=async(i,v)=>{await run(db.from('followups').update(v).eq('id',i));load()};
  $('#v').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>b.dataset.a==='open'?edit(b.dataset.l):up(b.dataset.i,{status:b.dataset.a}));
  $('#v').querySelectorAll('input').forEach(n=>n.onchange=()=>n.value&&up(n.dataset.i,{due_at:new Date(n.value).toISOString()}));
+}
+function resultsView(){
+ const c=(a,s)=>a.filter(l=>l.status===s).length,won=a=>c(a,'Booked')+c(a,'Recovered'),pct=(n,d)=>(d?Math.round(n/d*100):0)+'%';
+ const W=won(leads),Lo=c(leads,'Lost'),R=c(leads,'Recovered'),n=leads.length;
+ const M=[['Inquiries',n],['Won (booked)',W],['Lost',Lo],['Still open',n-W-Lo],['Conversion',pct(W,n)],['Win rate of closed leads',pct(W,W+Lo)],['Recovered after follow-up',R],['Follow-ups completed',fus.filter(f=>f.status==='done').length]];
+ const rows=SRC.map(s=>{const a=leads.filter(l=>l.source===s);return a.length?`<div class="item"><b>${s}</b><span>${a.length} leads, ${won(a)} won, ${c(a,'Lost')} lost, ${pct(won(a),a.length)} converted</span></div>`:''}).join('')||'<span class="m">No leads yet.</span>';
+ const rev=(R*biz.customer_value).toLocaleString('en-US',{style:'currency',currency:'USD'});
+ $('#v').innerHTML=`<div class="grid">${M.map(([l,v])=>`<div class="box"><div class="m">${l}</div><div class="n">${v}</div></div>`).join('')}</div>
+ <div class="box"><div class="m">Estimated recovered revenue</div><div class="n">${rev}</div><p class="m">An estimate: recovered customers × your average customer value${biz.customer_value?'':' (set it in Settings)'}. It is not confirmed payments.</p><p class="m">Recovered means a customer who booked after a follow-up or after being marked Lost.</p></div>
+ <div class="box"><h3>By source</h3>${rows}</div>`;
 }
 function settings(){
  const link=location.origin+location.pathname.replace(/[^/]*$/,'')+'lead.html?b='+biz.id;
